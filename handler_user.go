@@ -63,3 +63,22 @@ func handlerRegister(s *state, cmd command) error {
 	fmt.Println("Registeration is sccussful")
 	return nil
 }
+
+func handlerReset(s *state, cmd command) error {
+	if len(cmd.args) >= 1 {
+		return fmt.Errorf("Reset expect no arguments")
+	}
+
+	err := s.db.DeleteUsers(context.Background())
+	if err != nil {
+		return err
+	}
+
+	err = s.cfg.SetUser("")
+	if err != nil {
+		return err
+	}
+
+	fmt.Println("Database has been rested successfully")
+	return nil
+}

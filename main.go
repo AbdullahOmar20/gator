@@ -1,14 +1,19 @@
 package main
 
 import (
+	"database/sql"
 	"fmt"
 	"os"
 
 	"github.com/AbdullahOmar20/gator/internal/config"
+	"github.com/AbdullahOmar20/gator/internal/database"
+
+	_ "github.com/lib/pq"
 )
 
 type state struct {
 	cfg *config.Config
+	db *database.Queries
 }
 
 func main() {
@@ -18,8 +23,11 @@ func main() {
 		return
 	}
 
+	db, err := sql.Open("postgres", cfg.DbUrl)
+
 	s := state{
 		cfg: cfg,
+		db: database.New(db),
 	}
 
 	commands := commands{
@@ -27,6 +35,7 @@ func main() {
 	}
 
 	commands.register("login", handlerLogin)
+	commands.register("register", handlerRegister)
 
 	inputArgs := os.Args
 	if len(inputArgs) < 2 {

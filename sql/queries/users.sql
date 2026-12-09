@@ -9,4 +9,4 @@ ORDER BY created_at, updated_at;
 
 -- name: GetUser :one
 SELECT * FROM users 
-Where id = $1 Limit 1;
+Where name = $1 Limit 1;

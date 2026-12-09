@@ -82,3 +82,24 @@ func handlerReset(s *state, cmd command) error {
 	fmt.Println("Database has been rested successfully")
 	return nil
 }
+
+func handlerUsers(s *state, cmd command) error {
+	if len(cmd.args) >= 1 {
+		return fmt.Errorf("users command expects no arguments")
+	}
+
+	users, err := s.db.GetUsers(context.Background())
+	if err != nil {
+		return fmt.Errorf("User not found")
+	}
+
+	for _, user := range users {
+		printedName := user.Name
+		if user.Name == s.cfg.CurrentUserName {
+			printedName = fmt.Sprintf("%s (current)", printedName)
+		}
+
+		fmt.Println(printedName)
+	}
+	return nil
+}

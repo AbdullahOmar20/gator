@@ -37,6 +37,7 @@ func main() {
 	commands.register("login", handlerLogin)
 	commands.register("register", handlerRegister)
 	commands.register("reset", handlerReset)
+	commands.register("users", handlerUsers)
 
 	inputArgs := os.Args
 	if len(inputArgs) < 2 {

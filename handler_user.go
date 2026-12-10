@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"html"
 	"time"
 
 	"github.com/AbdullahOmar20/gator/internal/database"
@@ -102,23 +101,5 @@ func handlerUsers(s *state, cmd command) error {
 
 		fmt.Println(printedName)
 	}
-	return nil
-}
-
-func handlerAggregate(s *state, cmd command) error {
-	if len(cmd.args) != 0 {
-		return fmt.Errorf("Command does not expect arguments")
-	}
-
-	feed, err := fetchFeed(context.Background(), "https://www.wagslane.dev/index.xml")
-	if err != nil {
-		return err
-	}
-
-	fmt.Printf("Title: %s\nLink: %s\nDescription: %s\nItems: \n", html.UnescapeString(feed.Channel.Title), html.UnescapeString(feed.Channel.Link), html.UnescapeString(feed.Channel.Description))
-	for _, item := range feed.Channel.Items {
-		fmt.Printf("\tTitle: %s\n\tLink: %s\n\tDescription: %s\n", html.UnescapeString(item.Title), html.UnescapeString(item.Link), html.UnescapeString(item.Description))
-	}
-
 	return nil
 }

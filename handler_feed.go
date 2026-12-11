@@ -59,3 +59,24 @@ func handlerAddFeed(s *state, cmd command) error {
 	return nil
 	
 }
+
+func handlerGetAllFeeds(s *state, cmd command) error {
+	if len(cmd.args) != 0{
+		return fmt.Errorf("Command does not expect any arguments")
+	}
+
+	feeds, err := s.db.GetAllFeeds(context.Background())
+	if err != nil {
+		return err
+	}
+
+	for _, feed := range feeds {
+		createdBy := ""
+		if feed.CreatedBy.Valid {
+			createdBy = feed.CreatedBy.String
+		}
+		fmt.Printf("Name: %s, Url: %s, Created by: %s\n", feed.Name, feed.Url, createdBy )
+	}
+	return nil
+	
+}

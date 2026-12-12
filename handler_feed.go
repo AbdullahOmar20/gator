@@ -114,6 +114,31 @@ func handlerFollow(s *state, cmd command, user database.User) error {
 	return nil
 	
 }
+
+func handlerUnFollow(s *state, cmd command, user database.User) error {
+	if len(cmd.args) < 1 || len(cmd.args) > 1{
+		return fmt.Errorf("Command expects one argument")
+	}
+
+	feed, err := s.db.GetFeedByUrl(context.Background(), cmd.args[0])
+	if err != nil {
+		return err
+	}
+
+	err = s.db.DeleteFeedFollow(context.Background(), database.DeleteFeedFollowParams{
+		FeedID: feed.ID,
+		UserID: user.ID,
+	})
+
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("%s has unfollowed %s\n", user.Name, feed.Name)
+
+	return nil
+	
+}
 func handlerFollowings(s *state, cmd command, user database.User) error {
 	if len(cmd.args) != 0{
 		return fmt.Errorf("Command does not expect any arguments")

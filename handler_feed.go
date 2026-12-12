@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func handlerAggregate(s *state, cmd command) error {
+func handlerAggregate(s *state, cmd command, _ database.User) error {
 	if len(cmd.args) != 0 {
 		return fmt.Errorf("Command does not expect arguments")
 	}
@@ -28,18 +28,9 @@ func handlerAggregate(s *state, cmd command) error {
 	return nil
 }
 
-func handlerAddFeed(s *state, cmd command) error {
+func handlerAddFeed(s *state, cmd command, user database.User) error {
 	if len(cmd.args) < 2 || len(cmd.args) > 2{
 		return fmt.Errorf("Command expect 2 arguments")
-	}
-
-	if s.cfg.CurrentUserName == ""{
-		return fmt.Errorf("You have to logged in to create feed")
-	}
-
-	user, err := s.db.GetUser(context.Background(), s.cfg.CurrentUserName)
-	if err != nil {
-		return err
 	}
 
 	feed := database.CreateFeedParams{
@@ -50,7 +41,7 @@ func handlerAddFeed(s *state, cmd command) error {
 		Url: cmd.args[1],
 		UserID: user.ID,
 	}
-	_, err = s.db.CreateFeed(context.Background(), feed)
+	_, err := s.db.CreateFeed(context.Background(), feed)
 	
 	if err != nil {
 		return err
@@ -70,12 +61,12 @@ func handlerAddFeed(s *state, cmd command) error {
 	}
 
 	fmt.Printf("%s has followed %s\n", user.Name, feed.Name)
-		
+
 	return nil
 	
 }
 
-func handlerGetAllFeeds(s *state, cmd command) error {
+func handlerGetAllFeeds(s *state, cmd command, _ database.User) error {
 	if len(cmd.args) != 0{
 		return fmt.Errorf("Command does not expect any arguments")
 	}
@@ -96,18 +87,9 @@ func handlerGetAllFeeds(s *state, cmd command) error {
 	
 }
 
-func handlerFollow(s *state, cmd command) error {
+func handlerFollow(s *state, cmd command, user database.User) error {
 	if len(cmd.args) < 1 || len(cmd.args) > 1{
 		return fmt.Errorf("Command expects one argument")
-	}
-
-	if s.cfg.CurrentUserName == ""{
-		return fmt.Errorf("You have to logged in to create feed")
-	}
-
-	user, err := s.db.GetUser(context.Background(), s.cfg.CurrentUserName)
-	if err != nil {
-		return err
 	}
 
 	feed, err := s.db.GetFeedByUrl(context.Background(), cmd.args[0])
@@ -132,14 +114,11 @@ func handlerFollow(s *state, cmd command) error {
 	return nil
 	
 }
-func handlerFollowings(s *state, cmd command) error {
+func handlerFollowings(s *state, cmd command, user database.User) error {
 	if len(cmd.args) != 0{
 		return fmt.Errorf("Command does not expect any arguments")
 	}
 
-	if s.cfg.CurrentUserName == ""{
-		return fmt.Errorf("You have to logged in to create feed")
-	}
 
 	feeds, err := s.db.GetFeedFollowsForUser(context.Background(), s.cfg.CurrentUserName)
 	if err != nil {

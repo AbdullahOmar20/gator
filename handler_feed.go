@@ -56,6 +56,21 @@ func handlerAddFeed(s *state, cmd command) error {
 		return err
 	}
 	fmt.Println("Feed created successfully")
+
+	_, err = s.db.CreateFeedFollow(context.Background(), database.CreateFeedFollowParams{
+		ID: uuid.New(),
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+		UserID: user.ID,
+		FeedID: feed.ID,
+	})
+
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("%s has followed %s\n", user.Name, feed.Name)
+		
 	return nil
 	
 }
@@ -76,6 +91,63 @@ func handlerGetAllFeeds(s *state, cmd command) error {
 			createdBy = feed.CreatedBy.String
 		}
 		fmt.Printf("Name: %s, Url: %s, Created by: %s\n", feed.Name, feed.Url, createdBy )
+	}
+	return nil
+	
+}
+
+func handlerFollow(s *state, cmd command) error {
+	if len(cmd.args) < 1 || len(cmd.args) > 1{
+		return fmt.Errorf("Command expects one argument")
+	}
+
+	if s.cfg.CurrentUserName == ""{
+		return fmt.Errorf("You have to logged in to create feed")
+	}
+
+	user, err := s.db.GetUser(context.Background(), s.cfg.CurrentUserName)
+	if err != nil {
+		return err
+	}
+
+	feed, err := s.db.GetFeedByUrl(context.Background(), cmd.args[0])
+	if err != nil {
+		return err
+	}
+
+	_, err = s.db.CreateFeedFollow(context.Background(), database.CreateFeedFollowParams{
+		ID: uuid.New(),
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+		UserID: user.ID,
+		FeedID: feed.ID,
+	})
+
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("%s has followed %s\n", user.Name, feed.Name)
+
+	return nil
+	
+}
+func handlerFollowings(s *state, cmd command) error {
+	if len(cmd.args) != 0{
+		return fmt.Errorf("Command does not expect any arguments")
+	}
+
+	if s.cfg.CurrentUserName == ""{
+		return fmt.Errorf("You have to logged in to create feed")
+	}
+
+	feeds, err := s.db.GetFeedFollowsForUser(context.Background(), s.cfg.CurrentUserName)
+	if err != nil {
+		return err
+	}
+
+	for _, feed := range feeds {
+		fmt.Println(feed.FeedName)
 	}
 	return nil
 	

@@ -41,6 +41,8 @@ func main() {
 	commands.register("agg", handlerAggregate)
 	commands.register("addfeed", handlerAddFeed)
 	commands.register("feeds", handlerGetAllFeeds)
+	commands.register("follow", handlerFollow)
+	commands.register("following", handlerFollowings)
 
 	inputArgs := os.Args
 	if len(inputArgs) < 2 {

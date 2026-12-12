@@ -15,3 +15,7 @@ Select
 from
     feeds f
     left join users u on f.user_id = u.id;
+
+-- name: GetFeedByUrl :one
+Select * from feeds WHERE url = $1
+LIMIT 1;

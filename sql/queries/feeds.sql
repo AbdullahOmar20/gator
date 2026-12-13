@@ -19,3 +19,18 @@ from
 -- name: GetFeedByUrl :one
 Select * from feeds WHERE url = $1
 LIMIT 1;
+
+-- name: MarkFeedFetched :exec
+UPDATE feeds SET last_fetched_at = current_timestamp, updated_at = current_timestamp WHERE id = $1;
+
+-- name: GetNextFeedToFetch :one
+SELECT 
+    f.* 
+from 
+    feed_follows ff
+    INNER JOIN feeds f on f.id = ff.feed_id 
+    INNER JOIN users u on u.id = ff.user_id
+WHERE 
+    u.name = $1
+ORDER BY 
+    last_fetched_at NULLS FIRST LIMIT 1;

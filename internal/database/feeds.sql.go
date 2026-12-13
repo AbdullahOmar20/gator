@@ -17,7 +17,7 @@ const createFeed = `-- name: CreateFeed :one
 INSERT INTO
     feeds (id, created_at, updated_at, name, url, user_id)
     values ($1, $2, $3, $4, $5, $6) 
-    RETURNING id, created_at, updated_at, name, url, user_id
+    RETURNING id, created_at, updated_at, name, url, user_id, last_fetched_at
 `
 
 type CreateFeedParams struct {
@@ -46,6 +46,7 @@ func (q *Queries) CreateFeed(ctx context.Context, arg CreateFeedParams) (Feed, e
 		&i.Name,
 		&i.Url,
 		&i.UserID,
+		&i.LastFetchedAt,
 	)
 	return i, err
 }
@@ -103,7 +104,7 @@ func (q *Queries) GetAllFeeds(ctx context.Context) ([]GetAllFeedsRow, error) {
 }
 
 const getFeedByUrl = `-- name: GetFeedByUrl :one
-Select id, created_at, updated_at, name, url, user_id from feeds WHERE url = $1
+Select id, created_at, updated_at, name, url, user_id, last_fetched_at from feeds WHERE url = $1
 LIMIT 1
 `
 
@@ -117,6 +118,51 @@ func (q *Queries) GetFeedByUrl(ctx context.Context, url string) (Feed, error) {
 		&i.Name,
 		&i.Url,
 		&i.UserID,
+		&i.LastFetchedAt,
 	)
 	return i, err
+}
+
+const getNextFeedToFetch = `-- name: GetNextFeedToFetch :one
+SELECT 
+    f.name as feed_name,
+    f.id as feed_id,
+    f.url as feed_url, 
+    u.name as user_name 
+from 
+    feed_follows ff
+    INNER JOIN feeds f on f.id = ff.feed_id 
+    INNER JOIN users u on u.id = ff.user_id
+WHERE 
+    u.name = $1
+ORDER BY 
+    last_fetched_at NULLS FIRST LIMIT 1
+`
+
+type GetNextFeedToFetchRow struct {
+	FeedName string
+	FeedID   uuid.UUID
+	FeedUrl  string
+	UserName string
+}
+
+func (q *Queries) GetNextFeedToFetch(ctx context.Context, name string) (GetNextFeedToFetchRow, error) {
+	row := q.db.QueryRowContext(ctx, getNextFeedToFetch, name)
+	var i GetNextFeedToFetchRow
+	err := row.Scan(
+		&i.FeedName,
+		&i.FeedID,
+		&i.FeedUrl,
+		&i.UserName,
+	)
+	return i, err
+}
+
+const markFeedFetched = `-- name: MarkFeedFetched :exec
+UPDATE feeds SET last_fetched_at = current_timestamp, updated_at = current_timestamp WHERE id = $1
+`
+
+func (q *Queries) MarkFeedFetched(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, markFeedFetched, id)
+	return err
 }

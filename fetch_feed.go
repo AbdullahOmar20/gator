@@ -3,9 +3,14 @@ package main
 import (
 	"context"
 	"encoding/xml"
+	"fmt"
+	"html"
+
 	// "fmt"
 	"io"
 	"net/http"
+
+	"github.com/AbdullahOmar20/gator/internal/database"
 )
 
 type RSSFeed struct {
@@ -36,7 +41,6 @@ func fetchFeed(ctx context.Context, url string) (*RSSFeed, error) {
 	}
 
 	request.Header.Set("User-Agent", "gator")
-	request.Header.Set("Content-Type", "text/xml")
 
 	response, err := client.Do(request)
 	if err != nil {
@@ -48,6 +52,10 @@ func fetchFeed(ctx context.Context, url string) (*RSSFeed, error) {
 	// 	return nil, err
 	// }
 	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("fetching %s: unexpected status %s", url, response.Status)
+	}
 
 	responseBytes, err := io.ReadAll(response.Body)
 	if err != nil {
@@ -63,4 +71,29 @@ func fetchFeed(ctx context.Context, url string) (*RSSFeed, error) {
 
 	return feed, nil
 
+}
+
+func scrapeFeeds(ctx context.Context, s *state, user database.User) error {
+	feed, err := s.db.GetNextFeedToFetch(ctx, user.Name)
+	if err != nil {
+		return err
+	}
+
+	err = s.db.MarkFeedFetched(ctx, feed.FeedID)
+	if err != nil {
+		return err
+	}
+
+	fetchedFeed, err := fetchFeed(ctx, feed.FeedUrl)
+	if err != nil {
+		return err
+	}
+
+	for _, ff := range fetchedFeed.Channel.Items {
+		fmt.Printf("fetching for feed: %s\n-----------------\n", feed.FeedName)
+		fmt.Println(html.UnescapeString(ff.Title))
+
+	}
+
+	return nil
 }

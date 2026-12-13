@@ -3,29 +3,28 @@ package main
 import (
 	"context"
 	"fmt"
-	"html"
 	"time"
 
 	"github.com/AbdullahOmar20/gator/internal/database"
 	"github.com/google/uuid"
 )
 
-func handlerAggregate(s *state, cmd command, _ database.User) error {
-	if len(cmd.args) != 0 {
-		return fmt.Errorf("Command does not expect arguments")
+func handlerAggregate(s *state, cmd command, user database.User) error {
+	if len(cmd.args) != 1  {
+		return fmt.Errorf("Command expects one argument")
 	}
 
-	feed, err := fetchFeed(context.Background(), "https://www.wagslane.dev/index.xml")
+	timeBetweenRequests, err := time.ParseDuration(cmd.args[0])
 	if err != nil {
 		return err
 	}
 
-	fmt.Printf("Title: %s\nLink: %s\nDescription: %s\nItems: \n", html.UnescapeString(feed.Channel.Title), html.UnescapeString(feed.Channel.Link), html.UnescapeString(feed.Channel.Description))
-	for _, item := range feed.Channel.Items {
-		fmt.Printf("\tTitle: %s\n\tLink: %s\n\tDescription: %s\n", html.UnescapeString(item.Title), html.UnescapeString(item.Link), html.UnescapeString(item.Description))
+	ticker := time.NewTicker(timeBetweenRequests)
+	for ; ; <-ticker.C {
+		if err = scrapeFeeds(context.Background(), s, user); err != nil {
+			fmt.Println(err)
+		}
 	}
-
-	return nil
 }
 
 func handlerAddFeed(s *state, cmd command, user database.User) error {

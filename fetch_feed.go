@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/xml"
 	"fmt"
 	"html"
+	"time"
 
 	// "fmt"
 	"io"
 	"net/http"
 
 	"github.com/AbdullahOmar20/gator/internal/database"
+	"github.com/google/uuid"
 )
 
 type RSSFeed struct {
@@ -79,19 +82,36 @@ func scrapeFeeds(ctx context.Context, s *state, user database.User) error {
 		return err
 	}
 
-	err = s.db.MarkFeedFetched(ctx, feed.FeedID)
+	err = s.db.MarkFeedFetched(ctx, feed.ID)
 	if err != nil {
 		return err
 	}
 
-	fetchedFeed, err := fetchFeed(ctx, feed.FeedUrl)
+	fetchedFeed, err := fetchFeed(ctx, feed.Url)
 	if err != nil {
 		return err
 	}
 
 	for _, ff := range fetchedFeed.Channel.Items {
-		fmt.Printf("fetching for feed: %s\n-----------------\n", feed.FeedName)
-		fmt.Println(html.UnescapeString(ff.Title))
+		parsedTime, err := time.Parse(ff.PubDate, ff.PubDate)
+		valid := true
+		if err != nil{
+			parsedTime = time.Time{}
+			valid = false
+		}
+		err = s.db.CreatePost(ctx, database.CreatePostParams{
+			ID: uuid.New(),
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
+			Title: html.UnescapeString(ff.Title),
+			Description: sql.NullString{String: html.UnescapeString(ff.Description), Valid: true},
+			Url: ff.Link,
+			PublishedAt: sql.NullTime{Time: parsedTime, Valid: valid},
+			FeedID: feed.ID,
+		})
+		if err != nil && err.Error() != "Url already exists" {
+			return err
+		}
 
 	}
 

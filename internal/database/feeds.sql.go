@@ -125,10 +125,7 @@ func (q *Queries) GetFeedByUrl(ctx context.Context, url string) (Feed, error) {
 
 const getNextFeedToFetch = `-- name: GetNextFeedToFetch :one
 SELECT 
-    f.name as feed_name,
-    f.id as feed_id,
-    f.url as feed_url, 
-    u.name as user_name 
+    f.id, f.created_at, f.updated_at, f.name, f.url, f.user_id, f.last_fetched_at 
 from 
     feed_follows ff
     INNER JOIN feeds f on f.id = ff.feed_id 
@@ -139,21 +136,17 @@ ORDER BY
     last_fetched_at NULLS FIRST LIMIT 1
 `
 
-type GetNextFeedToFetchRow struct {
-	FeedName string
-	FeedID   uuid.UUID
-	FeedUrl  string
-	UserName string
-}
-
-func (q *Queries) GetNextFeedToFetch(ctx context.Context, name string) (GetNextFeedToFetchRow, error) {
+func (q *Queries) GetNextFeedToFetch(ctx context.Context, name string) (Feed, error) {
 	row := q.db.QueryRowContext(ctx, getNextFeedToFetch, name)
-	var i GetNextFeedToFetchRow
+	var i Feed
 	err := row.Scan(
-		&i.FeedName,
-		&i.FeedID,
-		&i.FeedUrl,
-		&i.UserName,
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Name,
+		&i.Url,
+		&i.UserID,
+		&i.LastFetchedAt,
 	)
 	return i, err
 }

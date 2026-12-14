@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/AbdullahOmar20/gator/internal/database"
@@ -154,4 +155,36 @@ func handlerFollowings(s *state, cmd command, user database.User) error {
 	}
 	return nil
 	
+}
+func handlerBrowse(s *state, cmd command, user database.User) error {
+	limit, offset := 2, 0
+	if len(cmd.args) >= 1 {
+		limt, err := strconv.Atoi(cmd.args[0])
+		if err != nil {
+			return fmt.Errorf("Bad input type. Expected a number")
+		}
+		if len(cmd.args) > 1 {
+			offset, err = strconv.Atoi(cmd.args[1])
+			if err != nil {
+				return fmt.Errorf("Bad input type. Expected a number")
+			}
+		}
+		limit = limt
+	}
+
+	posts, err := s.db.GetPostsForUser(context.Background(), database.GetPostsForUserParams{
+		Name: user.Name,
+		Limit: int32(limit),
+		Offset: int32(offset),
+	})
+
+	if err != nil {
+		return err
+	}
+
+	for _, post := range posts {
+		fmt.Printf("Title: %s, Description: %s, url: %s, published at: %s\n", post.Title, post.Description.String, post.Url, post.PublishedAt.Time)
+	}
+	return nil
+
 }

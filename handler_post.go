@@ -1,0 +1,84 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"flag"
+	"fmt"
+	"time"
+
+	"github.com/AbdullahOmar20/gator/internal/database"
+)
+
+const (
+	browseDateFormat    = "2006-01-02"
+	browseDisplayFormat = "2006-01-02 15:04"
+)
+
+func handlerBrowse(s *state, cmd command, user database.User) error {
+	fs := flag.NewFlagSet("browse", flag.ContinueOnError)
+	limit := fs.Int("limit", 2, "max posts to show")
+	offset := fs.Int("offset", 0, "posts to skip")
+	title := fs.String("title", "", "title contains (case-insensitive)")
+	url := fs.String("url", "", "url contains (case-insensitive)")
+	feed := fs.String("feed", "", "feed name contains (case-insensitive)")
+	since := fs.String("since", "", "published on/after date (YYYY-MM-DD)")
+	before := fs.String("before", "", "published before date (YYYY-MM-DD)")
+	if err := fs.Parse(cmd.args); err != nil {
+		return err
+	}
+	if *limit <= 0 || *offset < 0 {
+		return fmt.Errorf("limit must be > 0 and offset >= 0")
+	}
+
+	sinceT, err := optionalDate(*since)
+	if err != nil {
+		return err
+	}
+	beforeT, err := optionalDate(*before)
+	if err != nil {
+		return err
+	}
+
+	posts, err := s.db.GetPostsForUser(context.Background(), database.GetPostsForUserParams{
+		UserID: user.ID,
+		Title:  optionalString(*title),
+		Url:    optionalString(*url),
+		Feed:   optionalString(*feed),
+		Since:  sinceT,
+		Before: beforeT,
+		Lim:    int32(*limit),
+		Off:    int32(*offset),
+	})
+	if err != nil {
+		return err
+	}
+
+	if len(posts) == 0 {
+		fmt.Println("no posts match")
+		return nil
+	}
+	for _, p := range posts {
+		published := "unknown date"
+		if p.PublishedAt.Valid {
+			published = p.PublishedAt.Time.Format(browseDisplayFormat)
+		}
+		fmt.Printf("%s\n  %s\n  %s | %s\n\n", p.Title, p.Url, published, p.Description.String)
+	}
+	return nil
+}
+
+func optionalString(v string) sql.NullString {
+	return sql.NullString{String: v, Valid: v != ""}
+}
+
+func optionalDate(v string) (sql.NullTime, error) {
+	if v == "" {
+		return sql.NullTime{}, nil
+	}
+	t, err := time.Parse(browseDateFormat, v)
+	if err != nil {
+		return sql.NullTime{}, fmt.Errorf("invalid date %q, expected format YYYY-MM-DD", v)
+	}
+	return sql.NullTime{Time: t, Valid: true}, nil
+}

@@ -45,23 +45,41 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) error {
 }
 
 const getPostsForUser = `-- name: GetPostsForUser :many
-Select p.id, p.created_at, p.updated_at, p.title, p.url, p.description, p.published_at, p.feed_id from posts p
-inner join feeds f on p.feed_id = f.id 
-inner join feed_follows ff on ff.feed_id = f.id
-inner join users u on ff.user_id = u.id
-where u.name = $1
-Order By p.published_at DESC
-LIMIT $2 OFFSET $3
+SELECT p.id, p.created_at, p.updated_at, p.title, p.url, p.description, p.published_at, p.feed_id FROM posts p
+JOIN feed_follows ff ON ff.feed_id = p.feed_id
+JOIN feeds f ON f.id = p.feed_id
+WHERE ff.user_id = $1
+  AND ($2::text IS NULL OR p.title ILIKE '%' || $2 || '%')
+  AND ($3::text IS NULL OR p.url ILIKE '%' || $3 || '%')
+  AND ($4::text IS NULL OR f.name ILIKE '%' || $4 || '%')
+  AND ($5::timestamp IS NULL OR p.published_at >= $5)
+  AND ($6::timestamp IS NULL OR p.published_at < $6)
+ORDER BY p.published_at DESC NULLS LAST
+LIMIT $8 OFFSET $7
 `
 
 type GetPostsForUserParams struct {
-	Name   string
-	Limit  int32
-	Offset int32
+	UserID uuid.UUID
+	Title  sql.NullString
+	Url    sql.NullString
+	Feed   sql.NullString
+	Since  sql.NullTime
+	Before sql.NullTime
+	Off    int32
+	Lim    int32
 }
 
 func (q *Queries) GetPostsForUser(ctx context.Context, arg GetPostsForUserParams) ([]Post, error) {
-	rows, err := q.db.QueryContext(ctx, getPostsForUser, arg.Name, arg.Limit, arg.Offset)
+	rows, err := q.db.QueryContext(ctx, getPostsForUser,
+		arg.UserID,
+		arg.Title,
+		arg.Url,
+		arg.Feed,
+		arg.Since,
+		arg.Before,
+		arg.Off,
+		arg.Lim,
+	)
 	if err != nil {
 		return nil, err
 	}

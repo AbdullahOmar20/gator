@@ -4,10 +4,14 @@ INSERT INTO
     values ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: GetPostsForUser :many
-Select p.* from posts p
-inner join feeds f on p.feed_id = f.id 
-inner join feed_follows ff on ff.feed_id = f.id
-inner join users u on ff.user_id = u.id
-where u.name = $1
-Order By p.published_at DESC
-LIMIT $2 OFFSET $3;
+SELECT p.* FROM posts p
+JOIN feed_follows ff ON ff.feed_id = p.feed_id
+JOIN feeds f ON f.id = p.feed_id
+WHERE ff.user_id = sqlc.arg(user_id)
+  AND (sqlc.narg(title)::text IS NULL OR p.title ILIKE '%' || sqlc.narg(title) || '%')
+  AND (sqlc.narg(url)::text IS NULL OR p.url ILIKE '%' || sqlc.narg(url) || '%')
+  AND (sqlc.narg(feed)::text IS NULL OR f.name ILIKE '%' || sqlc.narg(feed) || '%')
+  AND (sqlc.narg(since)::timestamp IS NULL OR p.published_at >= sqlc.narg(since))
+  AND (sqlc.narg(before)::timestamp IS NULL OR p.published_at < sqlc.narg(before))
+ORDER BY p.published_at DESC NULLS LAST
+LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);

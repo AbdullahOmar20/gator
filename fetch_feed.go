@@ -93,12 +93,7 @@ func scrapeFeeds(ctx context.Context, s *state, user database.User) error {
 	}
 
 	for _, ff := range fetchedFeed.Channel.Items {
-		parsedTime, err := time.Parse(ff.PubDate, ff.PubDate)
-		valid := true
-		if err != nil{
-			parsedTime = time.Time{}
-			valid = false
-		}
+		parsedTime, valid := parsePubDate(ff.PubDate)
 		err = s.db.CreatePost(ctx, database.CreatePostParams{
 			ID: uuid.New(),
 			CreatedAt: time.Now(),
@@ -116,4 +111,15 @@ func scrapeFeeds(ctx context.Context, s *state, user database.User) error {
 	}
 
 	return nil
+}
+
+// parsePubDate parses the common RSS/Atom date formats.
+func parsePubDate(s string) (time.Time, bool) {
+	layouts := []string{time.RFC1123Z, time.RFC1123, time.RFC3339, time.RFC822Z, time.RFC822}
+	for _, layout := range layouts {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
 }

@@ -20,10 +20,14 @@ from
 Select * from feeds WHERE url = $1
 LIMIT 1;
 
--- name: MarkFeedFetched :one
+-- name: GetFeedById :one
+Select * from feeds WHERE id = $1
+LIMIT 1;
+
+-- name: ClaimNextNFeeds :many
 UPDATE feeds SET last_fetched_at = current_timestamp, updated_at = current_timestamp 
-WHERE id = (SELECT 
-    f.* 
+WHERE id in (SELECT 
+    f.id 
 from 
     feed_follows ff
     INNER JOIN feeds f on f.id = ff.feed_id 
@@ -31,8 +35,8 @@ from
 WHERE 
     u.name = $1
 ORDER BY 
-    last_fetched_at NULLS FIRST LIMIT 1
-FOR UPDATE SKIP LOCKED).id RETURNING *;
+    last_fetched_at NULLS FIRST LIMIT $2
+FOR UPDATE OF f SKIP LOCKED) RETURNING *;
 
 -- name: GetNextFeedToFetch :one
 SELECT 

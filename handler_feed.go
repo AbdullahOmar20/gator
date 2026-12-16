@@ -3,12 +3,13 @@ package main
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
-	"strings"
 
 	"github.com/AbdullahOmar20/gator/internal/database"
 	"github.com/google/uuid"
 )
+const aggLimit = 5
 
 func handlerAggregate(s *state, cmd command, user database.User) error {
 	if len(cmd.args) != 1  {
@@ -22,11 +23,28 @@ func handlerAggregate(s *state, cmd command, user database.User) error {
 
 	ticker := time.NewTicker(timeBetweenRequests)
 	for ; ; <-ticker.C {
-		if err = scrapeFeeds(context.Background(), s, user); err != nil && !strings.Contains(err.Error(), "posts_url_key"){
-			fmt.Println(err)
-		} else if err == nil{
-			fmt.Println("new post fetched and saved")
+		feeds, err := s.db.ClaimNextNFeeds(context.Background(), database.ClaimNextNFeedsParams{
+			Name: user.Name,
+			Limit: aggLimit,
+		})
+		if err != nil {
+			fmt.Printf("error: %v\n", err)
+			continue
 		}
+		var wg sync.WaitGroup
+		for _, feed := range feeds{
+			wg.Add(1)
+			go func(){
+				defer wg.Done()
+				if rowsCount, goerr := scrapeFeed(context.Background(), s, feed); goerr != nil{
+					fmt.Printf("feed %s: %v\n", feed.Name, goerr)
+				} else if rowsCount > 0 {
+					fmt.Printf("fetched %d posts from feed %s\n", rowsCount, feed.Name)
+				}
+			}()
+		}
+		wg.Wait()
+
 	}
 }
 

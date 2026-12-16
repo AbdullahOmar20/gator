@@ -76,20 +76,17 @@ func fetchFeed(ctx context.Context, url string) (*RSSFeed, error) {
 
 }
 
-func scrapeFeeds(ctx context.Context, s *state, user database.User) error {
-	feed, err := s.db.MarkFeedFetched(ctx, user.Name)
-	if err != nil {
-		return err
-	}
+func scrapeFeed(ctx context.Context, s *state, feed database.Feed) (int, error) {
+	var count int64
 
 	fetchedFeed, err := fetchFeed(ctx, feed.Url)
 	if err != nil {
-		return err
+		return int(count), err
 	}
 
 	for _, ff := range fetchedFeed.Channel.Items {
 		parsedTime, valid := parsePubDate(ff.PubDate)
-		err = s.db.CreatePost(ctx, database.CreatePostParams{
+		count, err = s.db.CreatePost(ctx, database.CreatePostParams{
 			ID: uuid.New(),
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -100,12 +97,12 @@ func scrapeFeeds(ctx context.Context, s *state, user database.User) error {
 			FeedID: feed.ID,
 		})
 		if err != nil && err.Error() != "Url already exists" {
-			return err
+			return int(count), err
 		}
 
 	}
 
-	return nil
+	return int(count), nil
 }
 
 // parsePubDate parses the common RSS/Atom date formats.

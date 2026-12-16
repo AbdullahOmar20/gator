@@ -13,6 +13,57 @@ import (
 	"github.com/google/uuid"
 )
 
+const claimNextNFeeds = `-- name: ClaimNextNFeeds :many
+UPDATE feeds SET last_fetched_at = current_timestamp, updated_at = current_timestamp 
+WHERE id in (SELECT 
+    f.id 
+from 
+    feed_follows ff
+    INNER JOIN feeds f on f.id = ff.feed_id 
+    INNER JOIN users u on u.id = ff.user_id
+WHERE 
+    u.name = $1
+ORDER BY 
+    last_fetched_at NULLS FIRST LIMIT $2
+FOR UPDATE OF f SKIP LOCKED) RETURNING id, created_at, updated_at, name, url, user_id, last_fetched_at
+`
+
+type ClaimNextNFeedsParams struct {
+	Name  string
+	Limit int32
+}
+
+func (q *Queries) ClaimNextNFeeds(ctx context.Context, arg ClaimNextNFeedsParams) ([]Feed, error) {
+	rows, err := q.db.QueryContext(ctx, claimNextNFeeds, arg.Name, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Feed
+	for rows.Next() {
+		var i Feed
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Name,
+			&i.Url,
+			&i.UserID,
+			&i.LastFetchedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createFeed = `-- name: CreateFeed :one
 INSERT INTO
     feeds (id, created_at, updated_at, name, url, user_id)
@@ -103,6 +154,26 @@ func (q *Queries) GetAllFeeds(ctx context.Context) ([]GetAllFeedsRow, error) {
 	return items, nil
 }
 
+const getFeedById = `-- name: GetFeedById :one
+Select id, created_at, updated_at, name, url, user_id, last_fetched_at from feeds WHERE id = $1
+LIMIT 1
+`
+
+func (q *Queries) GetFeedById(ctx context.Context, id uuid.UUID) (Feed, error) {
+	row := q.db.QueryRowContext(ctx, getFeedById, id)
+	var i Feed
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Name,
+		&i.Url,
+		&i.UserID,
+		&i.LastFetchedAt,
+	)
+	return i, err
+}
+
 const getFeedByUrl = `-- name: GetFeedByUrl :one
 Select id, created_at, updated_at, name, url, user_id, last_fetched_at from feeds WHERE url = $1
 LIMIT 1
@@ -138,36 +209,6 @@ ORDER BY
 
 func (q *Queries) GetNextFeedToFetch(ctx context.Context, name string) (Feed, error) {
 	row := q.db.QueryRowContext(ctx, getNextFeedToFetch, name)
-	var i Feed
-	err := row.Scan(
-		&i.ID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.Name,
-		&i.Url,
-		&i.UserID,
-		&i.LastFetchedAt,
-	)
-	return i, err
-}
-
-const markFeedFetched = `-- name: MarkFeedFetched :one
-UPDATE feeds SET last_fetched_at = current_timestamp, updated_at = current_timestamp 
-WHERE id = (SELECT 
-    f.id, f.created_at, f.updated_at, f.name, f.url, f.user_id, f.last_fetched_at 
-from 
-    feed_follows ff
-    INNER JOIN feeds f on f.id = ff.feed_id 
-    INNER JOIN users u on u.id = ff.user_id
-WHERE 
-    u.name = $1
-ORDER BY 
-    last_fetched_at NULLS FIRST LIMIT 1
-FOR UPDATE SKIP LOCKED).id RETURNING id, created_at, updated_at, name, url, user_id, last_fetched_at
-`
-
-func (q *Queries) MarkFeedFetched(ctx context.Context, name string) (Feed, error) {
-	row := q.db.QueryRowContext(ctx, markFeedFetched, name)
 	var i Feed
 	err := row.Scan(
 		&i.ID,

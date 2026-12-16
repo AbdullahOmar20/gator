@@ -77,12 +77,7 @@ func fetchFeed(ctx context.Context, url string) (*RSSFeed, error) {
 }
 
 func scrapeFeeds(ctx context.Context, s *state, user database.User) error {
-	feed, err := s.db.GetNextFeedToFetch(ctx, user.Name)
-	if err != nil {
-		return err
-	}
-
-	err = s.db.MarkFeedFetched(ctx, feed.ID)
+	feed, err := s.db.MarkFeedFetched(ctx, user.Name)
 	if err != nil {
 		return err
 	}

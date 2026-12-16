@@ -151,11 +151,32 @@ func (q *Queries) GetNextFeedToFetch(ctx context.Context, name string) (Feed, er
 	return i, err
 }
 
-const markFeedFetched = `-- name: MarkFeedFetched :exec
-UPDATE feeds SET last_fetched_at = current_timestamp, updated_at = current_timestamp WHERE id = $1
+const markFeedFetched = `-- name: MarkFeedFetched :one
+UPDATE feeds SET last_fetched_at = current_timestamp, updated_at = current_timestamp 
+WHERE id = (SELECT 
+    f.id, f.created_at, f.updated_at, f.name, f.url, f.user_id, f.last_fetched_at 
+from 
+    feed_follows ff
+    INNER JOIN feeds f on f.id = ff.feed_id 
+    INNER JOIN users u on u.id = ff.user_id
+WHERE 
+    u.name = $1
+ORDER BY 
+    last_fetched_at NULLS FIRST LIMIT 1
+FOR UPDATE SKIP LOCKED).id RETURNING id, created_at, updated_at, name, url, user_id, last_fetched_at
 `
 
-func (q *Queries) MarkFeedFetched(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.ExecContext(ctx, markFeedFetched, id)
-	return err
+func (q *Queries) MarkFeedFetched(ctx context.Context, name string) (Feed, error) {
+	row := q.db.QueryRowContext(ctx, markFeedFetched, name)
+	var i Feed
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Name,
+		&i.Url,
+		&i.UserID,
+		&i.LastFetchedAt,
+	)
+	return i, err
 }

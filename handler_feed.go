@@ -3,15 +3,22 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/signal"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/AbdullahOmar20/gator/internal/database"
 	"github.com/google/uuid"
 )
-const aggLimit = 5
+const aggLimit = 10
+const workerLimit = 5
 
 func handlerAggregate(s *state, cmd command, user database.User) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	if len(cmd.args) != 1  {
 		return fmt.Errorf("Command expects one argument")
 	}
@@ -21,31 +28,64 @@ func handlerAggregate(s *state, cmd command, user database.User) error {
 		return err
 	}
 
-	ticker := time.NewTicker(timeBetweenRequests)
-	for ; ; <-ticker.C {
-		feeds, err := s.db.ClaimNextNFeeds(context.Background(), database.ClaimNextNFeedsParams{
-			Name: user.Name,
-			Limit: aggLimit,
-		})
-		if err != nil {
-			fmt.Printf("error: %v\n", err)
-			continue
-		}
-		var wg sync.WaitGroup
-		for _, feed := range feeds{
-			wg.Add(1)
-			go func(){
-				defer wg.Done()
-				if rowsCount, goerr := scrapeFeed(context.Background(), s, feed); goerr != nil{
-					fmt.Printf("feed %s: %v\n", feed.Name, goerr)
-				} else if rowsCount > 0 {
-					fmt.Printf("fetched %d posts from feed %s\n", rowsCount, feed.Name)
-				}
-			}()
-		}
-		wg.Wait()
+	jobs := make(chan database.Feed)
 
+	var wg sync.WaitGroup
+	for i := 1; i <= workerLimit; i++{
+		wg.Add(1)
+		go func(){
+			defer wg.Done()
+			for job := range jobs {
+				if rowsCount, goerr := scrapeFeed(ctx, s, job); goerr != nil{
+					fmt.Printf("feed %s: %v\n", job.Name, goerr)
+				} else if rowsCount > 0 {
+					fmt.Printf("fetched %d posts from feed %s\n", rowsCount, job.Name)
+				}
+			}
+		}()
+	}   
+	ticker := time.NewTicker(timeBetweenRequests)
+	defer ticker.Stop()
+	err = fetchFeedIntoJobQueue(ctx, s, database.ClaimNextNFeedsParams{
+				Name: user.Name,
+				Limit: aggLimit,
+			}, jobs)
+	if err != nil {
+		fmt.Printf("error: %v\n", err)
 	}
+	
+	for {
+		select{
+		case <-ctx.Done():
+			close(jobs)
+			wg.Wait()
+			return nil
+		case <-ticker.C:
+			chErr := fetchFeedIntoJobQueue(ctx, s, database.ClaimNextNFeedsParams{
+						Name: user.Name,
+						Limit: aggLimit,
+					}, jobs)
+			if chErr != nil {
+				fmt.Printf("error: %v\n", chErr)
+			}
+		}
+	}
+}
+
+func fetchFeedIntoJobQueue(ctx context.Context, s *state, feedParam database.ClaimNextNFeedsParams, jobs chan<- database.Feed) error {
+	feeds, err := s.db.ClaimNextNFeeds(ctx, feedParam)
+	if err != nil {
+		return err
+	}
+	for _, feed := range feeds{
+		select{
+		case jobs <- feed:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	
+	return nil
 }
 
 func handlerAddFeed(s *state, cmd command, user database.User) error {

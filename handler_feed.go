@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -16,67 +17,78 @@ const aggLimit = 10
 const workerLimit = 5
 
 func handlerAggregate(s *state, cmd command, user database.User) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
+	
 	if len(cmd.args) != 1  {
-		return fmt.Errorf("Command expects one argument")
+		return fmt.Errorf("command expects one argument")
 	}
-
+	
 	timeBetweenRequests, err := time.ParseDuration(cmd.args[0])
 	if err != nil {
 		return err
 	}
-
-	jobs := make(chan database.Feed)
+	// defining context for closing workers
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	
+	// job queue
+	jobs := make(chan database.Feed, workerLimit)
 
 	var wg sync.WaitGroup
+	//define workers
 	for i := 1; i <= workerLimit; i++{
 		wg.Add(1)
 		go func(){
 			defer wg.Done()
+			// worker loop
 			for job := range jobs {
-				if rowsCount, goerr := scrapeFeed(ctx, s, job); goerr != nil{
+				// job own context, for letting worker finish job if canceled mid scrape  
+				workerCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				if rowsCount, goerr := scrapeFeed(workerCtx, s, job); goerr != nil{
 					fmt.Printf("feed %s: %v\n", job.Name, goerr)
 				} else if rowsCount > 0 {
 					fmt.Printf("fetched %d posts from feed %s\n", rowsCount, job.Name)
 				}
+				cancel()
 			}
 		}()
 	}   
 	ticker := time.NewTicker(timeBetweenRequests)
 	defer ticker.Stop()
-	err = fetchFeedIntoJobQueue(ctx, s, database.ClaimNextNFeedsParams{
-				Name: user.Name,
-				Limit: aggLimit,
-			}, jobs)
-	if err != nil {
-		fmt.Printf("error: %v\n", err)
+
+
+	feed := func() {
+		err = fetchFeedIntoJobQueue(ctx, s, database.ClaimNextNFeedsParams{
+					Name: user.Name,
+					Limit: aggLimit,
+				}, jobs)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			fmt.Printf("error: %v\n", err)
+		}
 	}
-	
+	// process first batch right away
+	feed()
+
 	for {
 		select{
+		// Closing
 		case <-ctx.Done():
+			stop()
 			close(jobs)
 			wg.Wait()
 			return nil
 		case <-ticker.C:
-			chErr := fetchFeedIntoJobQueue(ctx, s, database.ClaimNextNFeedsParams{
-						Name: user.Name,
-						Limit: aggLimit,
-					}, jobs)
-			if chErr != nil {
-				fmt.Printf("error: %v\n", chErr)
-			}
+			feed()
 		}
 	}
 }
 
+// feeder
 func fetchFeedIntoJobQueue(ctx context.Context, s *state, feedParam database.ClaimNextNFeedsParams, jobs chan<- database.Feed) error {
 	feeds, err := s.db.ClaimNextNFeeds(ctx, feedParam)
 	if err != nil {
 		return err
 	}
+	// feeder close if the fetching cancels mid batch
 	for _, feed := range feeds{
 		select{
 		case jobs <- feed:

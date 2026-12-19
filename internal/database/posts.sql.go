@@ -47,6 +47,60 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) (int64, 
 	return result.RowsAffected()
 }
 
+const fuzzySearchUserPosts = `-- name: FuzzySearchUserPosts :many
+SELECT p.id, p.created_at, p.updated_at, p.title, p.url, p.description, p.published_at, p.feed_id FROM posts p
+JOIN feed_follows ff ON ff.feed_id = p.feed_id
+JOIN feeds f ON f.id = p.feed_id
+WHERE ff.user_id = $1
+  AND $2::text <% p.title 
+ORDER BY word_similarity($2::text, p.title)::real DESC, p.published_at DESC NULLS LAST
+LIMIT $4 OFFSET $3
+`
+
+type FuzzySearchUserPostsParams struct {
+	UserID uuid.UUID
+	Title  string
+	Off    int32
+	Lim    int32
+}
+
+func (q *Queries) FuzzySearchUserPosts(ctx context.Context, arg FuzzySearchUserPostsParams) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, fuzzySearchUserPosts,
+		arg.UserID,
+		arg.Title,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Title,
+			&i.Url,
+			&i.Description,
+			&i.PublishedAt,
+			&i.FeedID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getPostsForUser = `-- name: GetPostsForUser :many
 SELECT p.id, p.created_at, p.updated_at, p.title, p.url, p.description, p.published_at, p.feed_id FROM posts p
 JOIN feed_follows ff ON ff.feed_id = p.feed_id

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"flag"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/AbdullahOmar20/gator/internal/database"
@@ -54,17 +55,7 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 		return err
 	}
 
-	if len(posts) == 0 {
-		fmt.Println("no posts match")
-		return nil
-	}
-	for _, p := range posts {
-		published := "unknown date"
-		if p.PublishedAt.Valid {
-			published = p.PublishedAt.Time.Format(browseDisplayFormat)
-		}
-		fmt.Printf("%s\n  %s\n  %s | %s\n\n", p.Title, p.Url, published, p.Description.String)
-	}
+	printPosts(posts)
 	return nil
 }
 
@@ -81,4 +72,38 @@ func optionalDate(v string) (sql.NullTime, error) {
 		return sql.NullTime{}, fmt.Errorf("invalid date %q, expected format YYYY-MM-DD", v)
 	}
 	return sql.NullTime{Time: t, Valid: true}, nil
+}
+
+func handlerSearch(s *state, cmd command, user database.User) error {
+	if len(cmd.args) < 1 {
+		return fmt.Errorf("command expects one argument")
+	}
+	
+	query := strings.Join(cmd.args, " ")
+
+	posts, err := s.db.FuzzySearchUserPosts(context.Background(), database.FuzzySearchUserPostsParams{
+		Title: query,
+		UserID: user.ID,
+		Off: 0,
+		Lim: 3,
+	})
+	if err != nil {
+		return err
+	}
+
+	printPosts(posts)
+	return nil
+}
+
+func printPosts(posts []database.Post) {
+	if len(posts) == 0 {
+		fmt.Println("no posts match")
+	}
+	for _, p := range posts {
+		published := "unknown date"
+		if p.PublishedAt.Valid {
+			published = p.PublishedAt.Time.Format(browseDisplayFormat)
+		}
+		fmt.Printf("%s\n  %s\n  %s | %s\n\n", p.Title, p.Url, published, p.Description.String)
+	}
 }

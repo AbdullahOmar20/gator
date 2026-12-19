@@ -45,6 +45,7 @@ func main() {
 	commands.register("unfollow", middlewareLoggedIn(handlerUnFollow))
 	commands.register("following", middlewareLoggedIn(handlerFollowings))
 	commands.register("browse", middlewareLoggedIn(handlerBrowse))
+	commands.register("search", middlewareLoggedIn(handlerSearch))
 
 	inputArgs := os.Args
 	if len(inputArgs) < 2 {

@@ -6,12 +6,14 @@ A CLI RSS feed aggregator written in Go.
 - Store the collected posts in a PostgreSQL database
 - Follow and unfollow RSS feeds that other users have added
 - View summaries of the aggregated posts in the terminal, with a link to the full post
+- Filter posts by title, URL, feed or date, or fuzzy-search them by title
 
 ## Requirements
 
 - [Go](https://go.dev/dl/) 1.27 or newer
 - [PostgreSQL](https://www.postgresql.org/download/) 16 or newer
 - [Goose](https://github.com/pressly/goose) to run the database migrations
+- The `pg_trgm` PostgreSQL extension (bundled with the standard `postgresql-contrib` package), enabled by the migrations. It powers fuzzy search, and creating it may need a superuser or a user with `CREATE` privilege on the database.
 
 ## Installation
 
@@ -81,14 +83,45 @@ These commands require a logged-in user.
 | `gator unfollow <url>` | Unfollow a feed |
 | `gator following` | List the feeds the current user follows |
 
-### Aggregating and browsing
+### Aggregating, browsing and searching
 
 | Command | Description |
 | --- | --- |
-| `gator agg <time_between_reqs>` | Continuously fetch feeds and save new posts, e.g. `1m`, `30s`, `1h` |
-| `gator browse [limit] [offset]` | Show the latest posts from feeds you follow (default limit: 2) |
+| `gator agg <time_between_reqs>` | Continuously fetch the feeds you follow and save new posts, e.g. `1m`, `30s`, `1h` |
+| `gator browse [flags]` | Show the latest posts from feeds you follow, with optional filters |
+| `gator search <query>` | Fuzzy-search the titles of posts from feeds you follow |
 
-`agg` runs until you stop it with `Ctrl+C`, so run it in a separate terminal while you browse.
+#### `agg`
+
+Every tick, `agg` claims up to 10 of your followed feeds (never-fetched and least recently fetched first) and hands them to a pool of 5 concurrent workers. Each feed fetch has a 30 second timeout. Workers print how many new posts they saved per feed (`fetched 3 posts from feed Hacker News`) and report any feed errors. Already-saved posts are skipped by URL.
+
+It runs until you stop it with `Ctrl+C`. On `Ctrl+C` or `SIGTERM` it stops claiming new feeds and lets in-flight fetches finish before exiting. Run it in a separate terminal while you browse.
+
+#### `browse`
+
+Flags can be combined. All text filters are case-insensitive "contains" matches.
+
+| Flag | Description | Default |
+| --- | --- | --- |
+| `-limit <n>` | Maximum number of posts to show (must be > 0) | `2` |
+| `-offset <n>` | Number of posts to skip (must be >= 0) | `0` |
+| `-title <text>` | Title contains text | |
+| `-url <text>` | URL contains text | |
+| `-feed <text>` | Feed name contains text | |
+| `-since <YYYY-MM-DD>` | Published on or after this date | |
+| `-before <YYYY-MM-DD>` | Published before this date | |
+
+```bash
+gator browse -limit 10 -feed "hacker" -since 2025-01-01
+```
+
+#### `search`
+
+Matches post titles by word similarity (using `pg_trgm`), so partial words and small typos still match. Best matches come first, then newest. Multiple words are joined into one query and quoting is optional. Only the top 3 results are shown.
+
+```bash
+gator search postgres indexes
+```
 
 ## Example
 
@@ -101,5 +134,8 @@ gator addfeed "Boot.dev Blog" https://blog.boot.dev/index.xml
 gator agg 1m
 
 # back in the first terminal
-gator browse 10
+gator browse -limit 10
+
+# fuzzy search by title
+gator search "go concurency"
 ```

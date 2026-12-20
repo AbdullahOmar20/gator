@@ -29,6 +29,13 @@ type FeedFollow struct {
 	FeedID    uuid.UUID
 }
 
+type Like struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+	PostID    uuid.UUID
+	UserID    uuid.UUID
+}
+
 type Post struct {
 	ID          uuid.UUID
 	CreatedAt   time.Time

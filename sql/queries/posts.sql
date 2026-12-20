@@ -25,3 +25,20 @@ WHERE ff.user_id = sqlc.arg(user_id)
 ORDER BY word_similarity(sqlc.arg(title)::text, p.title)::real DESC, p.published_at DESC NULLS LAST
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off); 
 
+-- name: GetPostById :one
+SELECT * FROM posts WHERE id = $1 LIMIT 1;
+
+-- name: LikePost :exec
+INSERT INTO
+    likes (id, created_at, post_id, user_id)
+    values ($1, $2, $3, $4);
+
+-- name: UnLikePost :exec
+DELETE FROM likes WHERE post_id = $1 and user_id = $2;
+
+-- name: GetUserLikedPosts :many
+SELECT p.* FROM posts p 
+JOIN likes l on p.id = l.post_id
+WHERE l.user_id = $1
+ORDER BY l.created_at DESC;
+

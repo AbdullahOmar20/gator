@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/AbdullahOmar20/gator/internal/database"
+	"github.com/google/uuid"
 )
 
 const (
@@ -76,7 +77,7 @@ func optionalDate(v string) (sql.NullTime, error) {
 
 func handlerSearch(s *state, cmd command, user database.User) error {
 	if len(cmd.args) < 1 {
-		return fmt.Errorf("command expects one argument")
+		return fmt.Errorf("command expects one argument or more")
 	}
 	
 	query := strings.Join(cmd.args, " ")
@@ -104,6 +105,67 @@ func printPosts(posts []database.Post) {
 		if p.PublishedAt.Valid {
 			published = p.PublishedAt.Time.Format(browseDisplayFormat)
 		}
-		fmt.Printf("%s\n  %s\n  %s | %s\n\n", p.Title, p.Url, published, p.Description.String)
+		fmt.Printf("%s\n  %s\n  %s\n  %s | %s\n\n", p.ID, p.Title, p.Url, published, p.Description.String)
 	}
+}
+
+func handlerLike(s *state, cmd command, user database.User) error {
+	if len(cmd.args) != 1 {
+		return fmt.Errorf("command expects one argument")
+	}
+
+	postId, err := uuid.Parse(cmd.args[0])
+	if err != nil {
+		return err
+	} 
+
+	err = s.db.LikePost(context.Background(), database.LikePostParams{
+		ID: uuid.New(),
+		CreatedAt: time.Now(),
+		PostID: postId,
+		UserID: user.ID,
+	})
+
+	if err != nil {
+		return err
+	}
+
+	fmt.Println("liked successfuly")
+	return nil
+}
+func handlerUnLike(s *state, cmd command, user database.User) error {
+	if len(cmd.args) != 1 {
+		return fmt.Errorf("command expects one argument")
+	}
+
+	postId, err := uuid.Parse(cmd.args[0])
+	if err != nil {
+		return err
+	} 
+
+	err = s.db.UnLikePost(context.Background(), database.UnLikePostParams{
+		PostID: postId,
+		UserID: user.ID,
+	})
+
+	if err != nil {
+		return err
+	}
+
+	fmt.Println("unliked successfuly")
+	return nil
+}
+
+func handlerLikedPosts(s *state, cmd command, user database.User) error {
+	if len(cmd.args) > 0 {
+		return fmt.Errorf("command does not expect arguments")
+	}
+
+	posts, err := s.db.GetUserLikedPosts(context.Background(), user.ID)
+	if err != nil {
+		return err
+	}
+
+	printPosts(posts)
+	return nil	
 }

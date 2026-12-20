@@ -101,6 +101,26 @@ func (q *Queries) FuzzySearchUserPosts(ctx context.Context, arg FuzzySearchUserP
 	return items, nil
 }
 
+const getPostById = `-- name: GetPostById :one
+SELECT id, created_at, updated_at, title, url, description, published_at, feed_id FROM posts WHERE id = $1 LIMIT 1
+`
+
+func (q *Queries) GetPostById(ctx context.Context, id uuid.UUID) (Post, error) {
+	row := q.db.QueryRowContext(ctx, getPostById, id)
+	var i Post
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Title,
+		&i.Url,
+		&i.Description,
+		&i.PublishedAt,
+		&i.FeedID,
+	)
+	return i, err
+}
+
 const getPostsForUser = `-- name: GetPostsForUser :many
 SELECT p.id, p.created_at, p.updated_at, p.title, p.url, p.description, p.published_at, p.feed_id FROM posts p
 JOIN feed_follows ff ON ff.feed_id = p.feed_id
@@ -165,4 +185,80 @@ func (q *Queries) GetPostsForUser(ctx context.Context, arg GetPostsForUserParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const getUserLikedPosts = `-- name: GetUserLikedPosts :many
+SELECT p.id, p.created_at, p.updated_at, p.title, p.url, p.description, p.published_at, p.feed_id FROM posts p 
+JOIN likes l on p.id = l.post_id
+WHERE l.user_id = $1
+ORDER BY l.created_at DESC
+`
+
+func (q *Queries) GetUserLikedPosts(ctx context.Context, userID uuid.UUID) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getUserLikedPosts, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Title,
+			&i.Url,
+			&i.Description,
+			&i.PublishedAt,
+			&i.FeedID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const likePost = `-- name: LikePost :exec
+INSERT INTO
+    likes (id, created_at, post_id, user_id)
+    values ($1, $2, $3, $4)
+`
+
+type LikePostParams struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+	PostID    uuid.UUID
+	UserID    uuid.UUID
+}
+
+func (q *Queries) LikePost(ctx context.Context, arg LikePostParams) error {
+	_, err := q.db.ExecContext(ctx, likePost,
+		arg.ID,
+		arg.CreatedAt,
+		arg.PostID,
+		arg.UserID,
+	)
+	return err
+}
+
+const unLikePost = `-- name: UnLikePost :exec
+DELETE FROM likes WHERE post_id = $1 and user_id = $2
+`
+
+type UnLikePostParams struct {
+	PostID uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) UnLikePost(ctx context.Context, arg UnLikePostParams) error {
+	_, err := q.db.ExecContext(ctx, unLikePost, arg.PostID, arg.UserID)
+	return err
 }

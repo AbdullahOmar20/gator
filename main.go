@@ -46,6 +46,9 @@ func main() {
 	commands.register("following", middlewareLoggedIn(handlerFollowings))
 	commands.register("browse", middlewareLoggedIn(handlerBrowse))
 	commands.register("search", middlewareLoggedIn(handlerSearch))
+	commands.register("like", middlewareLoggedIn(handlerLike))
+	commands.register("unlike", middlewareLoggedIn(handlerUnLike))
+	commands.register("likedposts", middlewareLoggedIn(handlerLikedPosts))
 
 	inputArgs := os.Args
 	if len(inputArgs) < 2 {

@@ -3,10 +3,12 @@
 A CLI RSS feed aggregator written in Go.
 
 - Add RSS feeds from across the internet to be collected
+- Fetch several feeds concurrently using a worker pool
 - Store the collected posts in a PostgreSQL database
 - Follow and unfollow RSS feeds that other users have added
 - View summaries of the aggregated posts in the terminal, with a link to the full post
 - Filter posts by title, URL, feed or date, or fuzzy-search them by title
+- Like posts and bookmark them, then list them later
 
 ## Requirements
 
@@ -93,9 +95,15 @@ These commands require a logged-in user.
 
 #### `agg`
 
-Every tick, `agg` claims up to 10 of your followed feeds (never-fetched and least recently fetched first) and hands them to a pool of 5 concurrent workers. Each feed fetch has a 30 second timeout. Workers print how many new posts they saved per feed (`fetched 3 posts from feed Hacker News`) and report any feed errors. Already-saved posts are skipped by URL.
+`agg` uses a **worker pool** to fetch feeds concurrently:
 
-It runs until you stop it with `Ctrl+C`. On `Ctrl+C` or `SIGTERM` it stops claiming new feeds and lets in-flight fetches finish before exiting. Run it in a separate terminal while you browse.
+- 5 worker goroutines are started once and read feeds from a shared, buffered job channel.
+- On start, and then on every tick, a feeder claims up to 10 of your followed feeds (never-fetched and least recently fetched first) and queues them. It waits whenever the queue is full.
+- Each feed fetch has its own 30 second timeout, and an error in one feed does not stop the others.
+
+Workers print how many new posts they saved per feed (`fetched 3 posts from feed Hacker News`) and report any feed errors. Already-saved posts are skipped by URL.
+
+It runs until you stop it with `Ctrl+C`. On `Ctrl+C` or `SIGTERM` it stops claiming new feeds and lets the workers finish the fetches already in progress or queued before exiting. Run it in a separate terminal while you browse.
 
 #### `browse`
 
@@ -123,6 +131,21 @@ Matches post titles by word similarity (using `pg_trgm`), so partial words and s
 gator search postgres indexes
 ```
 
+### Likes and bookmarks
+
+These commands require a logged-in user. `<post_id>` is the ID printed above each post by `browse` and `search`.
+
+| Command | Description |
+| --- | --- |
+| `gator like <post_id>` | Like a post |
+| `gator unlike <post_id>` | Remove your like from a post |
+| `gator liked-posts` | List the posts you liked, most recently liked first |
+| `gator bookmark <post_id>` | Bookmark a post |
+| `gator remove-bookmark <post_id>` | Remove a post from your bookmarks |
+| `gator bookmarks` | List your bookmarked posts, most recently bookmarked first |
+
+Likes and bookmarks are kept separately for each user.
+
 ## Example
 
 ```bash
@@ -138,4 +161,9 @@ gator browse -limit 10
 
 # fuzzy search by title
 gator search "go concurency"
+
+# like or bookmark a post using the ID shown above it
+gator like <post_id>
+gator bookmark <post_id>
+gator bookmarks
 ```

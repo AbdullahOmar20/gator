@@ -48,7 +48,10 @@ func main() {
 	commands.register("search", middlewareLoggedIn(handlerSearch))
 	commands.register("like", middlewareLoggedIn(handlerLike))
 	commands.register("unlike", middlewareLoggedIn(handlerUnLike))
-	commands.register("likedposts", middlewareLoggedIn(handlerLikedPosts))
+	commands.register("liked-posts", middlewareLoggedIn(handlerLikedPosts))
+	commands.register("bookmark", middlewareLoggedIn(handlerBookmark))
+	commands.register("remove-bookmark", middlewareLoggedIn(handlerRemoveBookmark))
+	commands.register("bookmarks", middlewareLoggedIn(handlerBookmarkedPosts))
 
 	inputArgs := os.Args
 	if len(inputArgs) < 2 {

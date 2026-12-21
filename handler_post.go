@@ -169,3 +169,64 @@ func handlerLikedPosts(s *state, cmd command, user database.User) error {
 	printPosts(posts)
 	return nil	
 }
+
+func handlerBookmark(s *state, cmd command, user database.User) error {
+	if len(cmd.args) != 1 {
+		return fmt.Errorf("command expects one argument")
+	}
+
+	postId, err := uuid.Parse(cmd.args[0])
+	if err != nil {
+		return err
+	} 
+
+	err = s.db.AddPostToBookmarks(context.Background(), database.AddPostToBookmarksParams{
+		ID: uuid.New(),
+		CreatedAt: time.Now(),
+		PostID: postId,
+		UserID: user.ID,
+	})
+
+	if err != nil {
+		return err
+	}
+
+	fmt.Println("bookmarked successfuly")
+	return nil
+}
+func handlerRemoveBookmark(s *state, cmd command, user database.User) error {
+	if len(cmd.args) != 1 {
+		return fmt.Errorf("command expects one argument")
+	}
+
+	postId, err := uuid.Parse(cmd.args[0])
+	if err != nil {
+		return err
+	} 
+
+	err = s.db.RemovePostFromBookmarks(context.Background(), database.RemovePostFromBookmarksParams{
+		PostID: postId,
+		UserID: user.ID,
+	})
+
+	if err != nil {
+		return err
+	}
+
+	fmt.Println("removed from bookmarks successfuly")
+	return nil
+}
+
+func handlerBookmarkedPosts(s *state, cmd command, user database.User) error {
+	if len(cmd.args) > 0 {
+		return fmt.Errorf("command does not expect arguments")
+	}
+
+	posts, err := s.db.GetBookmarkedPosts(context.Background(), user.ID)
+	if err != nil {
+		return err
+	}
+
+	printPosts(posts)
+	return nil	
+}

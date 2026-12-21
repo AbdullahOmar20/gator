@@ -13,6 +13,29 @@ import (
 	"github.com/google/uuid"
 )
 
+const addPostToBookmarks = `-- name: AddPostToBookmarks :exec
+INSERT INTO 
+    bookmarks (id, created_at, post_id, user_id)
+    values ($1, $2, $3, $4)
+`
+
+type AddPostToBookmarksParams struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+	PostID    uuid.UUID
+	UserID    uuid.UUID
+}
+
+func (q *Queries) AddPostToBookmarks(ctx context.Context, arg AddPostToBookmarksParams) error {
+	_, err := q.db.ExecContext(ctx, addPostToBookmarks,
+		arg.ID,
+		arg.CreatedAt,
+		arg.PostID,
+		arg.UserID,
+	)
+	return err
+}
+
 const createPost = `-- name: CreatePost :execrows
 INSERT INTO
     posts (id, created_at, updated_at, title, url, description, published_at, feed_id)
@@ -71,6 +94,45 @@ func (q *Queries) FuzzySearchUserPosts(ctx context.Context, arg FuzzySearchUserP
 		arg.Off,
 		arg.Lim,
 	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Title,
+			&i.Url,
+			&i.Description,
+			&i.PublishedAt,
+			&i.FeedID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getBookmarkedPosts = `-- name: GetBookmarkedPosts :many
+SELECT p.id, p.created_at, p.updated_at, p.title, p.url, p.description, p.published_at, p.feed_id FROM posts p
+JOIN bookmarks b on p.id = b.post_id
+WHERE b.user_id = $1
+ORDER BY b.created_at DESC
+`
+
+func (q *Queries) GetBookmarkedPosts(ctx context.Context, userID uuid.UUID) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getBookmarkedPosts, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -246,6 +308,20 @@ func (q *Queries) LikePost(ctx context.Context, arg LikePostParams) error {
 		arg.PostID,
 		arg.UserID,
 	)
+	return err
+}
+
+const removePostFromBookmarks = `-- name: RemovePostFromBookmarks :exec
+DELETE FROM bookmarks WHERE post_id = $1 and user_id = $2
+`
+
+type RemovePostFromBookmarksParams struct {
+	PostID uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) RemovePostFromBookmarks(ctx context.Context, arg RemovePostFromBookmarksParams) error {
+	_, err := q.db.ExecContext(ctx, removePostFromBookmarks, arg.PostID, arg.UserID)
 	return err
 }
 

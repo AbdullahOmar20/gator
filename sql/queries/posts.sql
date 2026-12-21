@@ -42,3 +42,16 @@ JOIN likes l on p.id = l.post_id
 WHERE l.user_id = $1
 ORDER BY l.created_at DESC;
 
+-- name: AddPostToBookmarks :exec
+INSERT INTO 
+    bookmarks (id, created_at, post_id, user_id)
+    values ($1, $2, $3, $4);
+
+-- name: RemovePostFromBookmarks :exec
+DELETE FROM bookmarks WHERE post_id = $1 and user_id = $2;
+
+-- name: GetBookmarkedPosts :many
+SELECT p.* FROM posts p
+JOIN bookmarks b on p.id = b.post_id
+WHERE b.user_id = $1
+ORDER BY b.created_at DESC; 

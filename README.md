@@ -167,3 +167,17 @@ gator like <post_id>
 gator bookmark <post_id>
 gator bookmarks
 ```
+
+## Coming features
+
+Crossed-out items are already implemented.
+
+- sorting options to the `browse` command
+- ~~Filtering options to the `browse` command~~
+- ~~Pagination to the `browse` command~~
+- ~~Concurrency to the `agg` command so that it can fetch more frequently~~
+- ~~Search command that allows for fuzzy searching of posts~~
+- ~~Bookmarking or liking posts~~
+- TUI that allows you to select a post in the terminal and view it in a more readable format
+- Add an HTTP API (and authentication/authorization) that allows other users to interact with the service remotely
+- Write a service manager that keeps the `agg` command running in the background and restarts it if it crashes

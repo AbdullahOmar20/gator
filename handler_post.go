@@ -5,9 +5,12 @@ import (
 	"database/sql"
 	"flag"
 	"fmt"
+	"io"
+	"net/http"
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/AbdullahOmar20/gator/internal/database"
 	"github.com/google/uuid"
 )
@@ -16,6 +19,13 @@ const (
 	browseDateFormat    = "2006-01-02"
 	browseDisplayFormat = "2006-01-02 15:04"
 )
+
+type model struct {
+	post []string
+	offset int
+	width int
+	height int
+}
 
 func handlerBrowse(s *state, cmd command, user database.User) error {
 	fs := flag.NewFlagSet("browse", flag.ContinueOnError)
@@ -229,4 +239,105 @@ func handlerBookmarkedPosts(s *state, cmd command, user database.User) error {
 
 	printPosts(posts)
 	return nil	
+}
+
+func initialModel(post database.Post) (model, error) {
+	client := &http.Client{}
+
+	request, err := http.NewRequestWithContext(context.Background(), "GET", post.Url, nil)
+	if err != nil {
+		return model{}, err 
+	}
+	
+	request.Header.Set("User-Agent", "gator")
+
+	response, err := client.Do(request)
+	if err != nil {
+		return model{}, err
+	}
+
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		return model{}, fmt.Errorf("fetching %s: unexpected status %s", post.Url, response.Status)
+	}
+
+	responseBytes, err := io.ReadAll(response.Body)
+	if err != nil {
+		return model{}, err
+	}
+
+	postContent := string(responseBytes)
+
+	return model{
+		post: strings.Split(postContent, "\n"),
+		offset: 0,
+	}, nil
+}
+
+func (m model) Init() tea.Cmd{
+	return nil
+}
+
+func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		switch msg.String() {
+		case "ctrl+c", "q":
+			return m, tea.Quit
+		case "up", "k":
+			if m.offset > 0{
+				m.offset--
+			}
+		case "down", "j":
+			m.offset++
+		}
+	case tea.WindowSizeMsg:
+		m.height = msg.Height
+		m.width = msg.Width
+	case tea.MouseWheelMsg:
+		switch msg.String() {
+		case "MouseWheelUp":
+			if m.offset > 0{
+				m.offset -= 4
+			}
+		case "MouseWheelDown":
+			m.offset += 4
+		}
+	}
+	
+	maxOffset := max(0, len(m.post) - m.height)
+	m.offset = min(m.offset, maxOffset)
+	return m, nil
+}
+
+func (m model) View() tea.View {
+	post := strings.Join(m.post[m.offset: min(len(m.post), (m.offset + m.height))], "\n")
+	return tea.NewView(post)
+}
+
+func handlerViewPost(s *state, cmd command, user database.User) error {
+	if len(cmd.args) != 1 {
+		return fmt.Errorf("command expects one argument")
+	}
+
+	postId, err := uuid.Parse(cmd.args[0])
+	if err != nil {
+		return err
+	}
+
+	post, err := s.db.GetPostById(context.Background(), postId)
+	if err != nil {
+		return err
+	}
+
+	m, err := initialModel(post)
+	if err != nil {
+		return err
+	}
+	p := tea.NewProgram(m)
+    if _, err := p.Run(); err != nil {
+        return fmt.Errorf("Alas, there's been an error: %v", err)
+    }
+	return nil
 }

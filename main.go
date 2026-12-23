@@ -52,6 +52,7 @@ func main() {
 	commands.register("bookmark", middlewareLoggedIn(handlerBookmark))
 	commands.register("remove-bookmark", middlewareLoggedIn(handlerRemoveBookmark))
 	commands.register("bookmarks", middlewareLoggedIn(handlerBookmarkedPosts))
+	commands.register("view", middlewareLoggedIn(handlerViewPost))
 
 	inputArgs := os.Args
 	if len(inputArgs) < 2 {

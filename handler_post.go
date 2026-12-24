@@ -13,6 +13,7 @@ import (
 	"github.com/AbdullahOmar20/gator/internal/database"
 	"github.com/google/uuid"
 	"codeberg.org/readeck/go-readability/v2"
+	"github.com/JohannesKaufmann/html-to-markdown/v2"
 )
 
 const (
@@ -273,10 +274,14 @@ func initialModel(post database.Post) (model, error) {
 		return model{}, err
 	}
 
-	postContent := articleBuilder.String()
+	articleContent := articleBuilder.String()
+	articleMarkdown, err := htmltomarkdown.ConvertString(articleContent)
+	if err != nil {
+		return model{}, err
+	}
 
 	return model{
-		post: strings.Split(postContent, "\n"),
+		post: strings.Split(articleMarkdown, "\n"),
 		offset: 0,
 	}, nil
 }

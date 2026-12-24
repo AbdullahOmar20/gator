@@ -296,13 +296,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 		m.width = msg.Width
 	case tea.MouseWheelMsg:
-		switch msg.String() {
-		case "MouseWheelUp":
+		switch msg.Button {
+		case tea.MouseWheelUp:
 			if m.offset > 0{
-				m.offset -= 4
+				m.offset -= 1
 			}
-		case "MouseWheelDown":
-			m.offset += 4
+		case tea.MouseWheelDown:
+			m.offset += 1
 		}
 	}
 	
@@ -313,7 +313,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m model) View() tea.View {
 	post := strings.Join(m.post[m.offset: min(len(m.post), (m.offset + m.height))], "\n")
-	return tea.NewView(post)
+	newView := tea.NewView(post)
+	newView.AltScreen = true
+	newView.MouseMode = tea.MouseModeCellMotion
+	return newView
 }
 
 func handlerViewPost(s *state, cmd command, user database.User) error {

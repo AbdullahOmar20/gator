@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"flag"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -13,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/AbdullahOmar20/gator/internal/database"
 	"github.com/google/uuid"
+	"codeberg.org/readeck/go-readability/v2"
 )
 
 const (
@@ -262,12 +262,18 @@ func initialModel(post database.Post) (model, error) {
 		return model{}, fmt.Errorf("fetching %s: unexpected status %s", post.Url, response.Status)
 	}
 
-	responseBytes, err := io.ReadAll(response.Body)
+	article, err := readability.FromReader(response.Body, response.Request.URL)
 	if err != nil {
 		return model{}, err
 	}
 
-	postContent := string(responseBytes)
+	articleBuilder := &strings.Builder{}
+	err = article.RenderHTML(articleBuilder)
+	if err != nil {
+		return model{}, err
+	}
+
+	postContent := articleBuilder.String()
 
 	return model{
 		post: strings.Split(postContent, "\n"),

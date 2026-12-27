@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -246,49 +248,64 @@ func handlerBookmarkedPosts(s *state, cmd command, user database.User) error {
 }
 
 func initialModel(post database.Post) (model, error) {
+	articleMarkdown, err := fetchPostMarkdown(post)
+	if err != nil {
+		return model{}, err
+	}
+
+	return model{
+		markdown: articleMarkdown,
+		offset: 0,
+	}, nil
+}
+
+func fetchPostMarkdown(post database.Post) (string, error){
 	client := &http.Client{}
 
 	request, err := http.NewRequestWithContext(context.Background(), "GET", post.Url, nil)
 	if err != nil {
-		return model{}, err 
+		return "", err 
 	}
 	
 	request.Header.Set("User-Agent", "gator")
 
 	response, err := client.Do(request)
 	if err != nil {
-		return model{}, err
+		return "", err
 	}
 
 	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {
-		return model{}, fmt.Errorf("fetching %s: unexpected status %s", post.Url, response.Status)
+		return "", fmt.Errorf("fetching %s: unexpected status %s", post.Url, response.Status)
 	}
 
-	article, err := readability.FromReader(response.Body, response.Request.URL)
+	markdown, err := ConvertResponseIntoMarkdown(request.Body, response.Request.URL)
 	if err != nil {
-		return model{}, err
+		return "", err
 	}
-
+	return cleanControlCharacters(markdown), nil
+}
+func ConvertResponseIntoMarkdown(body io.ReadCloser, url *url.URL) (string, error) {
+	article, err := readability.FromReader(body, url)
+	if err != nil {
+		return "", err
+	}
 	articleBuilder := &strings.Builder{}
 	err = article.RenderHTML(articleBuilder)
 	if err != nil {
-		return model{}, err
+		return "", err
 	}
 
 	articleContent := articleBuilder.String()
 	articleMarkdown, err := htmltomarkdown.ConvertString(articleContent)
 	if err != nil {
-		return model{}, err
+		return "", err
 	}
 
-	return model{
-		markdown: cleanMarkdown(articleMarkdown),
-		offset: 0,
-	}, nil
+	return articleMarkdown, nil
 }
-func cleanMarkdown(markdown string) string {
+func cleanControlCharacters(markdown string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\n' && r != '\t' {
 			return -1

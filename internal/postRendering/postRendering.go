@@ -15,7 +15,11 @@ import (
 	"codeberg.org/readeck/go-readability/v2"
 	"github.com/AbdullahOmar20/gator/internal/database"
 	"github.com/JohannesKaufmann/html-to-markdown/v2"
+	"github.com/charmbracelet/x/ansi"
 )
+
+const headerLines = 2
+const footerLines = 1
 
 type model struct {
 	markdown string
@@ -131,6 +135,10 @@ func (m model) Init() tea.Cmd{
 	return nil
 }
 
+func (m model) bodyHeight() int {
+	return max(0, m.height - headerLines - footerLines)
+}
+
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
@@ -161,13 +169,36 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	
-	maxOffset := max(0, len(m.post) - m.height)
-	m.offset = min(m.offset, maxOffset)
+	m.offset = min(m.offset, m.maxOffset())
 	return m, nil
 }
-
+func (m model) maxOffset() int {
+	return max(0, len(m.post) - m.bodyHeight())	
+}
+func (m model) percentage() int {
+	if m.maxOffset() == 0 {
+		return 100
+	}
+	return int(m.offset * 100 / m.maxOffset())
+}
 func (m model) View() tea.View {
-	post := strings.Join(m.post[m.offset: min(len(m.post), (m.offset + m.height))], "\n")
+	postBodyList := m.post
+	for i := len(m.post); i <= m.bodyHeight(); i++{
+		postBodyList = append(postBodyList, "")
+	} 
+	body := strings.Join(postBodyList[m.offset: min(len(postBodyList), (m.offset + m.bodyHeight()))], "\n")
+
+	footer := fmt.Sprintf("%d %% · q quit · ↑↓ scroll", m.percentage())
+
+	title := ansi.Truncate(strings.Join(strings.Fields(m.title), " "), m.width, "...")
+	
+	var post string
+	if m.bodyHeight() == 0 {
+		post = fmt.Sprintf("%s\n%s\n%s", title, m.date.Format("2006-01-02"), footer)
+	} else {
+		post = fmt.Sprintf("%s\n%s\n%s\n%s", title, m.date.Format("2006-01-02"), body, footer)
+	}
+
 	newView := tea.NewView(post)
 	newView.AltScreen = true
 	newView.MouseMode = tea.MouseModeCellMotion

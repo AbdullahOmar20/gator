@@ -53,7 +53,13 @@ func initialModel(post database.Post) model {
 	articleMarkdown, err := fetchPostMarkdown(post)
 	if err != nil {
 		if post.Description.Valid {
-			m.markdown = post.Description.String
+			description, err := htmltomarkdown.ConvertString(post.Description.String)
+			if err != nil {
+				m.markdown = "error getting the post"
+			} else {
+				cleanDescription := cleanControlCharacters(description)
+				m.markdown = cleanDescription
+			}
 		} else {
 			m.markdown = "error getting the post"
 		}

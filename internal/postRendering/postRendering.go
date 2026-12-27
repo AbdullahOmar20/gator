@@ -65,7 +65,9 @@ func initialModel(post database.Post) model {
 }
 
 func fetchPostMarkdown(post database.Post) (string, error){
-	client := &http.Client{}
+	client := &http.Client{
+		Timeout: 30 * time.Second,
+	}
 
 	request, err := http.NewRequestWithContext(context.Background(), "GET", post.Url, nil)
 	if err != nil {

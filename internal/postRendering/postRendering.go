@@ -69,7 +69,7 @@ func fetchPostMarkdown(post database.Post) (string, error){
 		return "", fmt.Errorf("fetching %s: unexpected status %s", post.Url, response.Status)
 	}
 
-	markdown, err := ConvertResponseIntoMarkdown(request.Body, response.Request.URL)
+	markdown, err := ConvertResponseIntoMarkdown(response.Body, response.Request.URL)
 	if err != nil {
 		return "", err
 	}

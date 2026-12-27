@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
@@ -19,16 +20,16 @@ import (
 type model struct {
 	markdown string
 	post []string
+	title string
+	date time.Time
 	offset int
 	width int
 	height int
 }
 
 func RenderPost(post database.Post) error {
-	m, err := initialModel(post)
-	if err != nil {
-		return err
-	}
+	m := initialModel(post)
+	
 	p := tea.NewProgram(m)
     if _, err := p.Run(); err != nil {
         return fmt.Errorf("Alas, there's been an error: %v", err)
@@ -36,16 +37,31 @@ func RenderPost(post database.Post) error {
 	return nil
 }
 
-func initialModel(post database.Post) (model, error) {
-	articleMarkdown, err := fetchPostMarkdown(post)
-	if err != nil {
-		return model{}, err
+func initialModel(post database.Post) model {
+	var postDate time.Time
+	if post.PublishedAt.Valid {
+		postDate = post.PublishedAt.Time
+	} else {
+		postDate = post.CreatedAt
 	}
 
-	return model{
-		markdown: articleMarkdown,
+	m := model{
+		title: cleanControlCharacters(post.Title),
+		date: postDate,
 		offset: 0,
-	}, nil
+	}
+	articleMarkdown, err := fetchPostMarkdown(post)
+	if err != nil {
+		if post.Description.Valid {
+			m.markdown = post.Description.String
+		} else {
+			m.markdown = "error getting the post"
+		}
+		return m
+	}
+
+	m.markdown = articleMarkdown
+	return m
 }
 
 func fetchPostMarkdown(post database.Post) (string, error){

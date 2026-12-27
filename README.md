@@ -9,6 +9,7 @@ A CLI RSS feed aggregator written in Go.
 - View summaries of the aggregated posts in the terminal, with a link to the full post
 - Filter posts by title, URL, feed or date, or fuzzy-search them by title
 - Like posts and bookmark them, then list them later
+- Read a post as a formatted, scrollable article in a terminal UI (TUI)
 
 ## Requirements
 
@@ -131,9 +132,29 @@ Matches post titles by word similarity (using `pg_trgm`), so partial words and s
 gator search postgres indexes
 ```
 
+### Reading posts
+
+This command requires a logged-in user. `<post_id>` is the ID printed above each post by `browse`, `search`, `liked-posts` and `bookmarks`.
+
+| Command | Description |
+| --- | --- |
+| `gator view <post_id>` | Open a post in the terminal reader |
+
+`view` downloads the post's web page, extracts the main article and renders it as styled Markdown in a full-screen TUI. The title and date stay fixed at the top (the publish date, or the date the post was saved if the feed gave none), and the text wraps to the width of your terminal, including after a resize.
+
+The footer shows how far you have scrolled as a percentage, along with the main controls:
+
+| Key | Action |
+| --- | --- |
+| `↑` / `k` / mouse wheel up | Scroll up |
+| `↓` / `j` / mouse wheel down | Scroll down |
+| `q` / `Ctrl+C` | Quit |
+
+The page is fetched each time you open a post, so you need a network connection and there may be a short pause before the reader appears. If the page can't be fetched or read (the request times out after 30 seconds), the reader shows the post's description from the feed instead, or an error message if there is none.
+
 ### Likes and bookmarks
 
-These commands require a logged-in user. `<post_id>` is the ID printed above each post by `browse` and `search`.
+These commands require a logged-in user. `<post_id>` is the same ID used by `view`.
 
 | Command | Description |
 | --- | --- |
@@ -162,7 +183,10 @@ gator browse -limit 10
 # fuzzy search by title
 gator search "go concurency"
 
-# like or bookmark a post using the ID shown above it
+# read a post using the ID shown above it
+gator view <post_id>
+
+# like or bookmark it
 gator like <post_id>
 gator bookmark <post_id>
 gator bookmarks
@@ -178,6 +202,8 @@ Crossed-out items are already implemented.
 - ~~Concurrency to the `agg` command so that it can fetch more frequently~~
 - ~~Search command that allows for fuzzy searching of posts~~
 - ~~Bookmarking or liking posts~~
-- TUI that allows you to select a post in the terminal and view it in a more readable format
+- ~~TUI that allows you to view a post in the terminal in a more readable format~~
+- Post picker in the TUI to browse and select a post without copying its ID
+- Like and bookmark posts from within the TUI
 - Add an HTTP API (and authentication/authorization) that allows other users to interact with the service remotely
 - Write a service manager that keeps the `agg` command running in the background and restarts it if it crashes

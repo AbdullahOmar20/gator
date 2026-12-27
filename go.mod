@@ -4,16 +4,16 @@ go 1.27.4
 
 require (
 	charm.land/bubbletea/v2 v2.4.1
+	charm.land/glamour/v2 v2.1.0
+	codeberg.org/readeck/go-readability/v2 v2.1.3
+	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.3
 	github.com/google/uuid v1.6.0
 	github.com/lib/pq v1.12.3
 )
 
 require (
-	charm.land/glamour/v2 v2.1.0 // indirect
 	charm.land/lipgloss/v2 v2.1.1 // indirect
-	codeberg.org/readeck/go-readability/v2 v2.1.3 // indirect
 	github.com/JohannesKaufmann/dom v0.3.2 // indirect
-	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.3 // indirect
 	github.com/alecthomas/chroma/v2 v2.14.0 // indirect
 	github.com/andybalholm/cascadia v1.3.5 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect

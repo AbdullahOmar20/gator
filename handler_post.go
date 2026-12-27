@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/AbdullahOmar20/gator/internal/database"
-	"github.com/google/uuid"
+	"charm.land/glamour/v2"
 	"codeberg.org/readeck/go-readability/v2"
+	"github.com/AbdullahOmar20/gator/internal/database"
 	"github.com/JohannesKaufmann/html-to-markdown/v2"
+	"github.com/google/uuid"
 )
 
 const (
@@ -22,6 +24,7 @@ const (
 )
 
 type model struct {
+	markdown string
 	post []string
 	offset int
 	width int
@@ -281,9 +284,17 @@ func initialModel(post database.Post) (model, error) {
 	}
 
 	return model{
-		post: strings.Split(articleMarkdown, "\n"),
+		markdown: cleanMarkdown(articleMarkdown),
 		offset: 0,
 	}, nil
+}
+func cleanMarkdown(markdown string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		return r
+	}, markdown)
 }
 
 func (m model) Init() tea.Cmd{
@@ -305,7 +316,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.WindowSizeMsg:
 		m.height = msg.Height
-		m.width = msg.Width
+		if m.width != msg.Width {
+			m.width = msg.Width
+			m.render()
+		}
 	case tea.MouseWheelMsg:
 		switch msg.Button {
 		case tea.MouseWheelUp:
@@ -328,6 +342,23 @@ func (m model) View() tea.View {
 	newView.AltScreen = true
 	newView.MouseMode = tea.MouseModeCellMotion
 	return newView
+}
+
+func (m *model) render() {
+	r, err := glamour.NewTermRenderer(
+	glamour.WithStandardStyle("dark"),
+	glamour.WithWordWrap(m.width),
+	)
+	if err != nil {
+		m.post = []string{"failed to setup glamour rendering"}
+		return
+	}
+	out, err := r.Render(m.markdown)
+	if err != nil {
+		m.post = []string{"failed to render"}
+		return
+	}
+	m.post = strings.Split(out, "\n")
 }
 
 func handlerViewPost(s *state, cmd command, user database.User) error {

@@ -183,6 +183,59 @@ func (q *Queries) GetPostById(ctx context.Context, id uuid.UUID) (Post, error) {
 	return i, err
 }
 
+const getPostWithLikesAndBookmarkDetails = `-- name: GetPostWithLikesAndBookmarkDetails :one
+SELECT p.id, p.created_at, p.updated_at, p.title, p.url, p.description, p.published_at, p.feed_id, EXISTS(
+  SELECT 1
+  FROM likes l
+  WHERE p.Id = l.post_id
+    AND l.user_id = $2
+) AS is_liked, 
+EXISTS  (
+  SELECT 1
+  FROM bookmarks b
+  WHERE p.Id = b.post_id
+    AND b.user_id = $2
+) AS is_bookmarked
+FROM posts p
+WHERE p.id = $1 LIMIT 1
+`
+
+type GetPostWithLikesAndBookmarkDetailsParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+type GetPostWithLikesAndBookmarkDetailsRow struct {
+	ID           uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	Title        string
+	Url          string
+	Description  sql.NullString
+	PublishedAt  sql.NullTime
+	FeedID       uuid.UUID
+	IsLiked      bool
+	IsBookmarked bool
+}
+
+func (q *Queries) GetPostWithLikesAndBookmarkDetails(ctx context.Context, arg GetPostWithLikesAndBookmarkDetailsParams) (GetPostWithLikesAndBookmarkDetailsRow, error) {
+	row := q.db.QueryRowContext(ctx, getPostWithLikesAndBookmarkDetails, arg.ID, arg.UserID)
+	var i GetPostWithLikesAndBookmarkDetailsRow
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Title,
+		&i.Url,
+		&i.Description,
+		&i.PublishedAt,
+		&i.FeedID,
+		&i.IsLiked,
+		&i.IsBookmarked,
+	)
+	return i, err
+}
+
 const getPostsForUser = `-- name: GetPostsForUser :many
 SELECT p.id, p.created_at, p.updated_at, p.title, p.url, p.description, p.published_at, p.feed_id FROM posts p
 JOIN feed_follows ff ON ff.feed_id = p.feed_id

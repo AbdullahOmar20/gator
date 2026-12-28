@@ -28,6 +28,22 @@ LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 -- name: GetPostById :one
 SELECT * FROM posts WHERE id = $1 LIMIT 1;
 
+-- name: GetPostWithLikesAndBookmarkDetails :one
+SELECT p.*, EXISTS(
+  SELECT 1
+  FROM likes l
+  WHERE p.Id = l.post_id
+    AND l.user_id = $2
+) AS is_liked, 
+EXISTS  (
+  SELECT 1
+  FROM bookmarks b
+  WHERE p.Id = b.post_id
+    AND b.user_id = $2
+) AS is_bookmarked
+FROM posts p
+WHERE p.id = $1 LIMIT 1;
+
 -- name: LikePost :exec
 INSERT INTO
     likes (id, created_at, post_id, user_id)

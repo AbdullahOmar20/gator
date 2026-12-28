@@ -16,10 +16,12 @@ import (
 	"github.com/AbdullahOmar20/gator/internal/database"
 	"github.com/JohannesKaufmann/html-to-markdown/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/google/uuid"
 )
 
 const headerLines = 2
 const footerLines = 1
+const dublicateKeyErrorCode = "23505" 
 
 type model struct {
 	markdown string
@@ -29,10 +31,20 @@ type model struct {
 	offset int
 	width int
 	height int
+	db *database.Queries
+	postId uuid.UUID
+	userId uuid.UUID
+	isPostLiked bool
+	isPostBookmarked bool
+	footerCommandMsg string
 }
 
-func RenderPost(post database.Post) error {
-	m := initialModel(post)
+type likePostMsg struct {
+	err error
+}
+
+func RenderPost(post database.GetPostWithLikesAndBookmarkDetailsRow, userId uuid.UUID, db *database.Queries) error {
+	m := initialModel(post, userId, db)
 	
 	p := tea.NewProgram(m)
     if _, err := p.Run(); err != nil {
@@ -41,7 +53,7 @@ func RenderPost(post database.Post) error {
 	return nil
 }
 
-func initialModel(post database.Post) model {
+func initialModel(post database.GetPostWithLikesAndBookmarkDetailsRow, userId uuid.UUID, db *database.Queries) model {
 	var postDate time.Time
 	if post.PublishedAt.Valid {
 		postDate = post.PublishedAt.Time
@@ -53,6 +65,11 @@ func initialModel(post database.Post) model {
 		title: cleanControlCharacters(post.Title),
 		date: postDate,
 		offset: 0,
+		userId: userId,
+		db: db,
+		postId: post.ID,
+		isPostLiked: post.IsLiked,
+		isPostBookmarked: post.IsBookmarked,
 	}
 	articleMarkdown, err := fetchPostMarkdown(post)
 	if err != nil {
@@ -74,7 +91,7 @@ func initialModel(post database.Post) model {
 	return m
 }
 
-func fetchPostMarkdown(post database.Post) (string, error){
+func fetchPostMarkdown(post database.GetPostWithLikesAndBookmarkDetailsRow) (string, error){
 	client := &http.Client{
 		Timeout: 30 * time.Second,
 	}
@@ -151,6 +168,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "down", "j":
 			m.offset++
+		case "l":
+			if m.isPostLiked {
+				m.footerCommandMsg = "Post is already liked"
+			} else {
+				return m, likePost(m.postId, m.userId, m.db)
+			}
 		}
 	case tea.WindowSizeMsg:
 		m.height = msg.Height
@@ -166,6 +189,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case tea.MouseWheelDown:
 			m.offset += 1
+		}
+	case likePostMsg:
+		switch {
+		case msg.err != nil && strings.Contains(msg.err.Error(), dublicateKeyErrorCode):
+			m.isPostLiked = true
+			m.footerCommandMsg = "Post is already liked"
+		case msg.err != nil:
+			m.footerCommandMsg = "Error liking the post"
+		default:
+			m.isPostLiked = true
+			m.footerCommandMsg = "Liked successfuly"
 		}
 	}
 	
@@ -187,8 +221,15 @@ func (m model) View() tea.View {
 		postBodyList = append(postBodyList, "")
 	} 
 	body := strings.Join(postBodyList[m.offset: min(len(postBodyList), (m.offset + m.bodyHeight()))], "\n")
-
-	footer := fmt.Sprintf("%d %% · q quit · ↑↓ scroll", m.percentage())
+	
+	var postLikedMsg, postBookmarkedMsg string
+	if m.isPostLiked {
+		postLikedMsg = "· ♥ ·"
+	}
+	if m.isPostBookmarked {
+		postLikedMsg = "· ★ ·"
+	}
+	footer := fmt.Sprintf("%d %% · q quit · ↑↓ scroll %s %s %s", m.percentage(), postLikedMsg, postBookmarkedMsg, m.footerCommandMsg)
 
 	title := ansi.Truncate(strings.Join(strings.Fields(m.title), " "), m.width, "...")
 	
@@ -220,4 +261,16 @@ func (m *model) render() {
 		return
 	}
 	m.post = strings.Split(out, "\n")
+}
+
+func likePost(postId, userId uuid.UUID, db *database.Queries) tea.Cmd {
+	return func() tea.Msg {
+		err := db.LikePost(context.Background(), database.LikePostParams{
+			ID: uuid.New(),
+			CreatedAt: time.Now(),
+			PostID: postId,
+			UserID: userId,
+		})
+		return likePostMsg{err: err}
+	}
 }

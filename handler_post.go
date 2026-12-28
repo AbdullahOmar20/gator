@@ -17,16 +17,6 @@ const (
 	browseDisplayFormat = "2006-01-02 15:04"
 )
 
-type model struct {
-	markdown string
-	post []string
-	title string
-	date time.Time
-	offset int
-	width int
-	height int
-}
-
 func handlerBrowse(s *state, cmd command, user database.User) error {
 	fs := flag.NewFlagSet("browse", flag.ContinueOnError)
 	limit := fs.Int("limit", 2, "max posts to show")
@@ -251,12 +241,15 @@ func handlerViewPost(s *state, cmd command, user database.User) error {
 		return err
 	}
 
-	post, err := s.db.GetPostById(context.Background(), postId)
+	post, err := s.db.GetPostWithLikesAndBookmarkDetails(context.Background(), database.GetPostWithLikesAndBookmarkDetailsParams{
+		ID: postId,
+		UserID: user.ID,
+	})
 	if err != nil {
 		return err
 	}
 
-	err = postRendering.RenderPost(post)
+	err = postRendering.RenderPost(post, user.ID, s.db)
 	if err != nil {
 		return err
 	}
